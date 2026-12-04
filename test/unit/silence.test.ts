@@ -41,5 +41,5 @@ test('falls back to the last progress time when there is no Duration header', ()
 
 test('capture uses the contract encoding: pulse monitor -> mono 16 kHz libopus 32k ogg', () => {
   const a = captureArgs('semaje_bot.monitor', '/data/recordings/r.ogg').join(' ')
-  assert.match(a, /-f pulse -i semaje_bot\.monitor -ac 1 -ar 16000 -c:a libopus -b:a 32k -f ogg \/data\/recordings\/r\.ogg$/)
+  assert.match(a, /-f pulse -i semaje_bot\.monitor -ac 1 -ar 16000 -c:a libopus -b:a 32k -flush_packets 1 -f ogg \/data\/recordings\/r\.ogg$/)
 })

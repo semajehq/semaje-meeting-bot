@@ -65,7 +65,7 @@ jobs:
           test "$(docker exec bot id -u)" != 0
           docker exec -e DISPLAY=:99 bot node -e "import('playwright').then(({chromium})=>chromium.launch({headless:false,args:['--no-sandbox']})).then(b=>b.close()).then(()=>console.log('headed chromium on Xvfb ok'))"
       - name: audio path inside the image (headed Chromium -> semaje_bot -> ffmpeg -> volumedetect)
-        run: docker exec -e DISPLAY=:99 -e XDG_RUNTIME_DIR=/tmp/runtime-1000 bot node --import tsx scripts/selftest-audio.ts
+        run: docker run --rm --shm-size=1g --entrypoint /app/scripts/isolated.sh semaje-meeting-bot:ci node --import tsx scripts/selftest-audio.ts
       - name: container logs
         if: always()
         run: docker logs bot || true

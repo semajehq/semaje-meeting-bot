@@ -8,7 +8,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PORT=3000 \
     SEMAJE_BOT_DATA_DIR=/data \
     SEMAJE_BOT_SILENT_MIC_WAV=/opt/semaje/silence.wav \
-    SEMAJE_BOT_NO_SANDBOX=true
+    SEMAJE_BOT_NO_SANDBOX=true \
+    SEMAJE_EVAL_RESULTS_DIR=/data/eval-results
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils ffmpeg xvfb xauth tini ca-certificates \
@@ -26,6 +27,7 @@ RUN mkdir -p /opt/semaje \
 
 COPY src ./src
 COPY scripts ./scripts
+COPY eval ./eval
 RUN mkdir -p /data && chown -R node:node /data
 
 USER node

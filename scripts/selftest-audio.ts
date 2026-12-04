@@ -1,7 +1,8 @@
 // End-to-end check of the container audio path, no meeting needed:
 // Chromium plays a 440 Hz tone (WebAudio) -> PulseAudio sink semaje_bot -> ffmpeg capture of
 // semaje_bot.monitor -> volumedetect. Exit 0 when the recording is non-silent.
-// Run inside the container: docker compose exec meeting-bot npm run selftest:audio
+// Run in a throwaway container (own PulseAudio, so it can never leak a tone into a live recording):
+//   docker compose run --rm --no-deps --entrypoint /app/scripts/isolated.sh meeting-bot npm run selftest:audio
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

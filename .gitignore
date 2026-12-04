@@ -7,3 +7,5 @@ node_modules/
 *.ogg
 *.png
 !docs/**/*.png
+/google-profile/
+storage-state.json

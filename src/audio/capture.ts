@@ -8,7 +8,10 @@ import { parseVolumedetect, type VolumeStats } from './silence.ts'
 export function captureArgs(source: string, outFile: string): string[] {
   return ['-hide_banner', '-nostdin', '-loglevel', 'warning', '-y',
     '-f', 'pulse', '-i', source,
-    '-ac', '1', '-ar', '16000', '-c:a', 'libopus', '-b:a', '32k', '-f', 'ogg', outFile]
+    '-ac', '1', '-ar', '16000', '-c:a', 'libopus', '-b:a', '32k',
+    // Write each Ogg page as soon as it is muxed: without this, avio buffers ~32 KB (8 s at 32 kbps),
+    // so the start check sees an empty file, and a crash loses the buffered tail.
+    '-flush_packets', '1', '-f', 'ogg', outFile]
 }
 
 export interface Capture {
