@@ -225,3 +225,16 @@ test('an unexpected throw still closes the browser and stops capture before the 
   assert.equal(out?.kind, 'uploaded', 'participant probe errors count as lost polls, then upload')
   assert.equal(h.closed, 1)
 })
+
+test('deterministic under a slow disk / slow dependencies: identical fake-time outcome with 200 ms real delays', async () => {
+  const script = { screen: lobbyThenCall(10), participants: (t: number) => ({ count: t < 300 ? 3 : 1, aloneText: false }) }
+  const offsets: number[][] = []
+  for (const slowMs of [0, 200]) {
+    const h = await harness(script, { slowMs })
+    const out = await h.until(1000)
+    assert.equal(out?.kind, 'uploaded', `slowMs=${slowMs}`)
+    const t0 = h.api.calls[0].at
+    offsets.push(h.api.calls.filter(c => c.event?.step !== 'heartbeat').map(c => c.at - t0))
+  }
+  assert.deepEqual(offsets[1], offsets[0], 'fake timestamps of every non-heartbeat call are identical with and without slow I/O')
+})

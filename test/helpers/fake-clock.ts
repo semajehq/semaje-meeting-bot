@@ -8,6 +8,11 @@ export class FakeClock implements Clock {
   private t: number
   private seq = 0
   private timers: { at: number, id: number, fn: () => void, every?: number }[] = []
+  /**
+   * Called before each timer fires and at the end of advance(). Default: drain microtasks.
+   * Harnesses set it to a Settler's settle() so time only moves while the code under test is idle.
+   */
+  settle: () => Promise<void> = flush
   constructor(start = Date.parse('2026-12-04T10:00:00.000Z')) { this.t = start }
 
   now() { return this.t }
@@ -33,7 +38,7 @@ export class FakeClock implements Clock {
   async advance(ms: number) {
     const end = this.t + ms
     for (;;) {
-      await flush()
+      await this.settle()
       this.timers.sort((a, b) => a.at - b.at || a.id - b.id)
       const next = this.timers[0]
       if (!next || next.at > end) break
@@ -43,7 +48,7 @@ export class FakeClock implements Clock {
       next.fn()
     }
     this.t = end
-    await flush()
+    await this.settle()
   }
 }
 

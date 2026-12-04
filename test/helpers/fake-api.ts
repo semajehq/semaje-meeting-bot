@@ -9,7 +9,9 @@ export interface RecordedCall {
   at: number
 }
 
-type Responder = (call: RecordedCall) => { status: number, body?: unknown } | 'network-error'
+export type Reply = { status: number, body?: unknown } | 'network-error'
+/** May be async (e.g. a slow or delayed platform answer). */
+type Responder = (call: RecordedCall) => Reply | Promise<Reply>
 
 /**
  * In-memory stand-in for the semaje API's bot callbacks, used as the `fetch` implementation.
@@ -34,19 +36,19 @@ export class FakeApi {
       if (!parsed.success) throw new Error(`bot sent an invalid event: ${JSON.stringify(parsed.error.issues)}`)
       call.event = parsed.data
       this.calls.push(call)
-      return respond(this.onEvent(call))
+      return respond(await this.onEvent(call))
     }
     if (url.endsWith('/audio') && call.method === 'PUT') {
       const body = init?.body as Blob
       call.bodyBytes = body.size
       this.calls.push(call)
-      return respond(this.onAudio(call))
+      return respond(await this.onAudio(call))
     }
     throw new Error(`unexpected call ${call.method} ${url}`)
   }
 }
 
-function respond(r: ReturnType<Responder>): Response {
+function respond(r: Reply): Response {
   if (r === 'network-error') throw new TypeError('fetch failed')
   return new Response(r.body === undefined || r.status === 204 ? null : JSON.stringify(r.body), { status: r.status, headers: { 'content-type': 'application/json' } })
 }
