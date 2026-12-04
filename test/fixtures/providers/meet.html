@@ -1,0 +1,54 @@
+<!doctype html>
+<!-- Mimics Google Meet screens. Scenario is injected by test/helpers/provider-fixtures.ts. -->
+<html><head><meta charset="utf-8"><title>Meet</title></head>
+<body>
+<div id="app"></div>
+<script>
+const SCENARIO = '__SCENARIO__'
+const report = (what) => fetch('/__report?what=' + encodeURIComponent(what)).catch(() => {})
+const app = document.getElementById('app')
+const show = (html) => { app.innerHTML = html }
+const later = (ms, fn) => setTimeout(fn, ms)
+
+function prejoin() {
+  show(`<h1>Ready to join?</h1>
+    <input aria-label="Your name" placeholder="Your name" type="text">
+    <div role="button" tabindex="0" aria-label="Turn off microphone (ctrl + d)" id="mic">mic</div>
+    <div role="button" tabindex="0" aria-label="Turn off camera (ctrl + e)" id="cam">cam</div>
+    <button id="ask" disabled>Ask to join</button>`)
+  const input = app.querySelector('input'), ask = app.querySelector('#ask')
+  input.addEventListener('input', () => { ask.disabled = !input.value })
+  for (const id of ['mic', 'cam']) app.querySelector('#' + id).addEventListener('click', e => {
+    report(id + '-off'); e.target.setAttribute('aria-label', id === 'mic' ? 'Turn on microphone' : 'Turn on camera')
+  })
+  ask.addEventListener('click', () => { report('name=' + input.value); report('join'); afterJoin() })
+}
+function lobby() { show(`<p>Asking to join...</p><p>You'll join the call when someone lets you in</p><button aria-label="Leave call">x</button>`) }
+function inCall(count) {
+  show(`<button aria-label="People - ${count} joined"><span data-avatar-count="${count}"></span></button>
+    <button aria-label="Leave call" id="leave">leave</button><button>Got it</button>`)
+  app.querySelector('#leave').addEventListener('click', () => { report('leave'); show('<p>You left the meeting</p>') })
+}
+function afterJoin() {
+  lobby()
+  if (SCENARIO === 'denied') return later(800, () => show('<p>Someone in the call denied your request to join</p>'))
+  if (SCENARIO === 'never') return
+  if (SCENARIO === 'expired') return later(800, () => show('<p>No one responded to your request to join the call</p>'))
+  later(800, () => {
+    inCall(3)
+    if (SCENARIO === 'admit') later(1500, () => inCall(1))
+    if (SCENARIO === 'popup') { window.open('https://evil.example.com/popup'); later(1500, () => inCall(1)) }
+    if (SCENARIO === 'end') later(1500, () => show('<p>The call has ended</p>'))
+    if (SCENARIO === 'removed') later(1500, () => show("<p>You've been removed from the meeting</p>"))
+  })
+}
+
+if (SCENARIO === 'blocked') show('<p>Our systems have detected unusual traffic from your computer network</p><iframe src="https://www.google.com/recaptcha/api2/anchor"></iframe><input aria-label="Your name">')
+else if (SCENARIO === 'signin') location.href = 'https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fmeet.google.com%2F'
+else if (SCENARIO === 'cantjoin') show("<h1>You can't join this video call</h1>")
+else if (SCENARIO === 'invalid') show('<h1>Check your meeting code</h1>')
+else if (SCENARIO === 'escape') { prejoin(); location.href = 'https://evil.example.com/phish' }
+else if (SCENARIO === 'nocontrols') show('<h1>Welcome to the new Meet</h1>')
+else prejoin()
+</script>
+</body></html>

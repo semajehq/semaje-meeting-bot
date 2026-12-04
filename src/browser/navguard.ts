@@ -1,8 +1,9 @@
-import type { BrowserContext, Page, Route } from 'playwright'
+import type { BrowserContext, Frame, Page, Route } from 'playwright'
 import { isAllowedNavigation, type BotProvider } from '../contract.ts'
 
 export type NavBlockKind = 'aborted' | 'escaped'
-export type NavBlocked = (url: string, kind: NavBlockKind) => void
+/** frame: the top-level frame the navigation belonged to, when known. */
+export type NavBlocked = (url: string, kind: NavBlockKind, frame?: Frame) => void
 
 /**
  * Context-level guard: any main-frame document request whose URL fails
@@ -19,7 +20,9 @@ export async function installNavigationGuard(context: BrowserContext, provider: 
       try { topLevel = req.frame().parentFrame() === null } catch { topLevel = true }
     }
     if (topLevel && !isAllowedNavigation(provider, req.url())) {
-      onBlocked(req.url(), 'aborted')
+      let frame: Frame | undefined
+      try { frame = req.frame() } catch { frame = undefined }
+      onBlocked(req.url(), 'aborted', frame)
       return route.abort('blockedbyclient')
     }
     return route.fallback()
@@ -30,7 +33,10 @@ export async function installNavigationGuard(context: BrowserContext, provider: 
     page.on('framenavigated', frame => {
       if (frame !== page.mainFrame()) return
       const url = frame.url()
-      if (!isAllowedNavigation(provider, url)) onBlocked(url, 'escaped')
+      // Chromium commits chrome-error:// after any failed or aborted load (including our own
+      // abort above and plain network errors); that is a consequence, not an escape.
+      if (url.startsWith('chrome-error://')) return
+      if (!isAllowedNavigation(provider, url)) onBlocked(url, 'escaped', frame)
     })
   }
   context.pages().forEach(watch)

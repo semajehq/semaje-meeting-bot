@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Mimics the Zoom web client app inside iframe#webclient. -->
+<html><head><meta charset="utf-8"></head>
+<body>
+<div id="app"></div>
+<script>
+const SCENARIO = '__SCENARIO__'
+const report = (what) => fetch('/__report?what=' + encodeURIComponent(what)).catch(() => {})
+const app = document.getElementById('app')
+const show = (html) => { app.innerHTML = html }
+const later = (ms, fn) => setTimeout(fn, ms)
+
+function preview() {
+  show(`<h2>Enter Meeting Info</h2>
+    <input id="input-for-name" placeholder="Your Name" type="text">
+    ${SCENARIO === 'passcode' ? '<input id="input-for-pwd" placeholder="Meeting Passcode">' : ''}
+    <button id="preview-audio-control-button" aria-label="Mute">Mute</button>
+    <button id="preview-video-control-button" aria-label="Stop Video">Stop Video</button>
+    <button class="preview-join-button">Join</button>`)
+  app.querySelector('#preview-audio-control-button').addEventListener('click', () => report('mic-off'))
+  app.querySelector('#preview-video-control-button').addEventListener('click', () => report('cam-off'))
+  app.querySelector('.preview-join-button').addEventListener('click', () => { report('name=' + app.querySelector('#input-for-name').value); report('join'); afterJoin() })
+}
+function inCall(n) {
+  show(`<div id="wc-footer"><button aria-label="open the participants list pane,[${n}] particpants">${n}</button>
+    <button class="footer__leave-btn" aria-label="Leave">Leave</button></div>`)
+  app.querySelector('.footer__leave-btn').addEventListener('click', () => {
+    report('leave')
+    show('<button class="leave-meeting-options__btn">Leave Meeting</button>')
+    app.querySelector('.leave-meeting-options__btn').addEventListener('click', () => report('leave-confirm'))
+  })
+}
+function afterJoin() {
+  show('<p>Please wait, the meeting host will let you in soon.</p>')
+  if (SCENARIO === 'denied') return later(800, () => show('<p>The host has removed you from the waiting room</p>'))
+  if (SCENARIO === 'never') return
+  later(800, () => {
+    inCall(5)
+    if (SCENARIO === 'admit') later(1500, () => inCall(1))
+    if (SCENARIO === 'end') later(1500, () => show('<div>This meeting has been ended by host</div><button>OK</button>'))
+  })
+}
+preview()
+</script>
+</body></html>

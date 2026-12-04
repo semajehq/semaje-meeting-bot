@@ -33,8 +33,8 @@ export interface ProviderDriver {
   provider: BotProvider
   /** Navigate, get through pre-join (name, devices off), send the join request. Throws BotFailure. */
   join(s: Session): Promise<void>
-  /** Classify what the page shows now. */
-  probe(s: Session): Promise<Screen>
+  /** Classify what the page shows now. inCall: the bot is admitted, so call controls take precedence. */
+  probe(s: Session, o?: { inCall?: boolean }): Promise<Screen>
   participants(s: Session): Promise<Participants>
   /** Dismiss in-call popups that would block the UI (best effort, never throws). */
   dismissPopups(s: Session): Promise<void>

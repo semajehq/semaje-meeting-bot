@@ -240,7 +240,7 @@ export class MeetingRun {
       const now = this.d.clock.now()
       if (now >= maxEnd) return 'max_duration'
       try {
-        const screen = await this.d.driver.probe(session)
+        const screen = await this.d.driver.probe(session, { inCall: true })
         if (screen === 'ended' || screen === 'removed') return 'ended'
         if (screen !== 'in_call') {
           if (++lost >= this.d.config.inCallLostPolls) return 'call_lost'
@@ -269,16 +269,17 @@ export class MeetingRun {
     const safe = sanitizeUrl(url)
     this.log.warn('navigation blocked', { step: 'nav.blocked', url: safe, kind })
     try { this.lastBlockedHost = new URL(url).host || safe } catch { this.lastBlockedHost = safe }
+    // Either way the meeting page is gone (an aborted main-frame load leaves Chromium's error page).
     if (this.phase === 'in_call') {
-      if (kind === 'escaped') { this.navEscapedInCall = true; this.abort.abort() }
+      this.navEscapedInCall = true
+      this.abort.abort()
       return
     }
     if (this.navFailure) return
-    if (isBotCheckUrl(url)) {
-      this.navFailure = new BotFailure('provider_blocked', 'nav.blocked', `The provider redirected to a bot check (${safe}). semaje does not bypass it.`)
-    } else if (kind === 'escaped') {
-      this.navFailure = new BotFailure('invalid_url', 'nav.blocked', `The meeting page navigated outside the allowed ${this.req.provider} hosts (${safe}).`)
-    }
+    this.navFailure = isBotCheckUrl(url)
+      ? new BotFailure('provider_blocked', 'nav.blocked', `The provider redirected to a bot check (${safe}). semaje does not bypass it.`)
+      : new BotFailure('invalid_url', 'nav.blocked', `The meeting page tried to leave the allowed ${this.req.provider} hosts (${safe}); the navigation was blocked.`)
+    this.abort.abort() // interrupt join(); the loop then raises navFailure
   }
 
   private async fail(f: BotFailure, session?: Session, fileToDelete?: string): Promise<RunOutcome> {

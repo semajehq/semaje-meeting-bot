@@ -1,0 +1,54 @@
+<!doctype html>
+<!-- Mimics Microsoft Teams (web) screens. Scenario is injected by test/helpers/provider-fixtures.ts. -->
+<html><head><meta charset="utf-8"><title>Teams</title></head>
+<body>
+<div id="app"></div>
+<script>
+const SCENARIO = '__SCENARIO__'
+const report = (what) => fetch('/__report?what=' + encodeURIComponent(what)).catch(() => {})
+const app = document.getElementById('app')
+const show = (html) => { app.innerHTML = html }
+const later = (ms, fn) => setTimeout(fn, ms)
+
+function launcher() {
+  show(`<h2>How do you want to join your Teams meeting?</h2>
+    <button>Join on the Teams app</button><button aria-label="Continue on this browser" id="web">Continue on this browser</button>`)
+  app.querySelector('#web').addEventListener('click', () => { report('launcher'); later(300, prejoin) })
+}
+function prejoin() {
+  show(`<h2>Choose your video and audio options</h2>
+    <input data-tid="prejoin-display-name-input" placeholder="Type your name">
+    <label>Camera <input type="checkbox" role="switch" data-tid="toggle-video" checked></label>
+    <label>Mic <input type="checkbox" role="switch" data-tid="toggle-mute"></label>
+    <button aria-label="Unmute microphone" id="unmute">mic</button>
+    <button data-tid="prejoin-join-button">Join now</button>`)
+  app.querySelector('#unmute').addEventListener('click', () => report('UNMUTED'))
+  const input = app.querySelector('input[data-tid="prejoin-display-name-input"]')
+  app.querySelector('[data-tid="toggle-video"]').addEventListener('click', () => report('cam-off'))
+  app.querySelector('[data-tid="toggle-mute"]').addEventListener('click', () => report('mic-off'))
+  app.querySelector('[data-tid="prejoin-join-button"]').addEventListener('click', () => { report('name=' + input.value); report('join'); afterJoin() })
+}
+function inCall(people, alone) {
+  show(`<button data-tid="roster-button" aria-label="People">People <span>${people}</span></button>
+    ${SCENARIO === 'trap' ? '<ul><li>Call ended (Guest)</li><li>Sorry, but you were denied access to the meeting</li></ul>' : ''}
+    ${alone ? "<p>You're the only one here</p>" : ''}
+    <button id="hangup-button" aria-label="Leave">Leave</button><button aria-label="Close">x</button>`)
+  app.querySelector('#hangup-button').addEventListener('click', () => { report('leave'); show('<p>You left the meeting</p>') })
+}
+function afterJoin() {
+  show('<p>Someone in the meeting should let you in soon</p>')
+  if (SCENARIO === 'denied') return later(800, () => show('<p>Sorry, but you were denied access to the meeting</p>'))
+  if (SCENARIO === 'never') return
+  later(800, () => {
+    inCall(4, false)
+    if (SCENARIO === 'admit' || SCENARIO === 'trap') later(1500, () => inCall(1, true))
+    if (SCENARIO === 'end') later(1500, () => show('<p>The meeting has ended</p>'))
+  })
+}
+
+if (SCENARIO === 'blocked') show(`<p>Verify you're human</p><iframe src="https://teams.microsoft.com/captcha-frame"></iframe>`)
+else if (SCENARIO === 'signin') location.href = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=x'
+else if (SCENARIO === 'invalid') show("<h2>We couldn't find this meeting</h2>")
+else launcher()
+</script>
+</body></html>

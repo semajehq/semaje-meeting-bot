@@ -78,15 +78,23 @@ export async function openBrowser(o: OpenBrowserOptions): Promise<BrowserHandle>
         return route.fulfill({ status: hit.status ?? 200, contentType: hit.contentType ?? 'text/html; charset=utf-8', body: hit.body })
       })
     }
-    await installNavigationGuard(context, o.provider, o.onNavBlocked)
-    const page = await context.newPage()
+    let page: Page | null = null
+    // Navigation is blocked in every tab (the guard aborts regardless). Only the meeting tab's
+    // blocks affect the run. A request whose frame Playwright cannot resolve is a popup's first
+    // load (issued before its frame exists); the meeting tab's frame always exists.
+    await installNavigationGuard(context, o.provider, (url, kind, from) => {
+      if (!page || (from && from === page.mainFrame())) o.onNavBlocked(url, kind)
+      else o.log.warn('blocked a popup navigation', { step: 'nav.blocked.popup', url })
+    })
+    page = await context.newPage()
+    const meetingPage = page
     // The bot only ever needs its one tab. Popups (window.open, target=_blank) are closed at once.
-    context.on('page', p => { if (p !== page) void p.close().catch(() => undefined) })
+    context.on('page', p => { if (p !== meetingPage) void p.close().catch(() => undefined) })
     let closed = false
     return {
-      page,
-      url: () => page.url(),
-      screenshot: async file => { await page.screenshot({ path: file, fullPage: false, timeout: 10_000 }) },
+      page: meetingPage,
+      url: () => meetingPage.url(),
+      screenshot: async file => { await meetingPage.screenshot({ path: file, fullPage: false, timeout: 10_000 }) },
       close: async () => {
         if (closed) return
         closed = true

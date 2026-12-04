@@ -181,7 +181,7 @@ test('navigation that escapes the allowed hosts fails with invalid_url; a bot-ch
   const c = await harness({ screen: t => (t < 10 ? 'prejoin' : 'in_call') })
   await c.until(5)
   c.navBlocked('https://www.example.com/ad', 'aborted')
-  assert.equal((await c.until(200, 2000)) ?? 'still running', 'still running', 'an aborted ordinary navigation is only logged')
+  assert.deepEqual(await c.until(30), { kind: 'failed', reason: 'invalid_url', step: 'nav.blocked' }, 'an aborted top-level load leaves no meeting page')
 })
 
 test('in-call probe failures for inCallLostPolls polls end the call and upload', async () => {
