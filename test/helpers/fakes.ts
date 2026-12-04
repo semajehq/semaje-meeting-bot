@@ -27,14 +27,15 @@ export interface Script {
   joinThrows?: Error
 }
 
-export async function harness(script: Script, opts: { dispatch?: Partial<typeof DISPATCH>, stats?: VolumeStats, signedIn?: boolean, setup?: (api: FakeApi) => void, slowMs?: number } = {}) {
+export async function harness(script: Script, opts: { dispatch?: Partial<typeof DISPATCH>, stats?: VolumeStats, signedIn?: boolean, setup?: (api: FakeApi) => void, slowMs?: number, untracked?: (url: string, init?: RequestInit) => boolean } = {}) {
   const clock = new FakeClock()
   const settler = createSettler()
   clock.settle = () => settler.settle()
   const api = new FakeApi()
   let fetchN = 0
   // Every 4th platform call is slow too (all of them would make the gate lane slow for no extra coverage).
-  const trackedFetch: typeof fetch = (input, init) => settler.track((async () => { if (++fetchN % 4 === 0) await slow(); return api.fetch(input, init) })()) // api.fetch read per call, so setup() overrides apply
+  // untracked(): a platform answer that arrives on its own schedule, concurrently with the run.
+  const trackedFetch: typeof fetch = (input, init) => (opts.untracked?.(String(input), init) ? api.fetch(input, init) : settler.track((async () => { if (++fetchN % 4 === 0) await slow(); return api.fetch(input, init) })())) // api.fetch read per call, so setup() overrides apply
   api.now = () => clock.now()
   opts.setup?.(api)
   const slow = () => (opts.slowMs ? realDelay(opts.slowMs) : Promise.resolve())
@@ -56,8 +57,9 @@ export async function harness(script: Script, opts: { dispatch?: Partial<typeof 
     async leave() { left++ },
   }
   const recorder: Recorder = {
-    async start(file) {
+    async start(file, signal) {
       await slow()
+      if (signal?.aborted) throw new Error('capture start aborted')
       files.push(file)
       await writeFile(file, Buffer.alloc(1000, 1))
       return {

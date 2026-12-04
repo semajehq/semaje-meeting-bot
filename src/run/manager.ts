@@ -23,12 +23,14 @@ export class RunManager {
 
   dispatch(req: BotDispatchRequest): DispatchResult {
     const accepted = { status: 202 as const, body: { runId: req.runId, accepted: true as const } }
+    // Previously accepted dispatchIds first: a retry of a finished dispatch A must get its original
+    // 202 even while another dispatch B is running, not 409 busy.
     if (this.active?.dispatchId === req.dispatchId) return accepted
-    if (this.active) return { status: 409, body: { error: 'busy', activeRunId: this.active.runId } }
     if (this.seen.get(req.dispatchId) === req.runId) {
       this.o.log.info('dispatch already handled in this process; not starting again', { runId: req.runId, step: 'dispatch.replay' })
       return accepted
     }
+    if (this.active) return { status: 409, body: { error: 'busy', activeRunId: this.active.runId } }
     const run = this.o.createRun(req)
     this.active = run
     this.remember(req.dispatchId, req.runId)

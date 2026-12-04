@@ -24,7 +24,8 @@ export interface Capture {
 }
 
 export interface Recorder {
-  start(outFile: string): Promise<Capture>
+  /** signal aborts the startup wait (ffmpeg is killed and start() rejects). */
+  start(outFile: string, signal?: AbortSignal): Promise<Capture>
   analyze(file: string): Promise<VolumeStats>
 }
 
@@ -32,7 +33,7 @@ export interface Recorder {
 export function ffmpegRecorder(o: { source: string, clock: Clock, log: Logger, ffmpeg?: string }): Recorder {
   const bin = o.ffmpeg ?? 'ffmpeg'
   return {
-    async start(outFile) {
+    async start(outFile, signal) {
       const child = spawn(bin, captureArgs(o.source, outFile), { stdio: ['ignore', 'ignore', 'pipe'] })
       let stderr = ''
       child.stderr!.on('data', d => { stderr = (stderr + d).slice(-8000) })
@@ -45,7 +46,8 @@ export function ffmpegRecorder(o: { source: string, clock: Clock, log: Logger, f
       // file while the process is alive; fail fast if it exits.
       const deadline = startedAt + 10_000
       for (;;) {
-        const done = await Promise.race([exited.then(r => r), o.clock.sleep(250).then(() => null)])
+        if (signal?.aborted) { kill(child); await exited; throw new Error('capture start aborted') }
+        const done = await Promise.race([exited.then(r => r), o.clock.sleep(250, signal).then(() => null)])
         if (done) throw new Error(`ffmpeg capture exited (code ${done.code}): ${done.stderr.trim().split('\n').slice(-3).join(' | ')}`)
         const size = await stat(outFile).then(s => s.size).catch(() => 0)
         if (size > 0) break

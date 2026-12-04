@@ -238,3 +238,61 @@ test('deterministic under a slow disk / slow dependencies: identical fake-time o
   }
   assert.deepEqual(offsets[1], offsets[0], 'fake timestamps of every non-heartbeat call are identical with and without slow I/O')
 })
+
+test('platform cancel (409 run_terminal) landing while the admission probe is pending: no capture, no upload, nothing more sent', async () => {
+  let probeStarted!: () => void
+  const admissionProbe = new Promise<void>(r => { probeStarted = r })
+  const h = await harness({
+    screen: () => 'lobby',
+    probe: async t => {
+      if (t < 2) return 'lobby'
+      probeStarted()                                    // the lobby event's 409 lands now...
+      await new Promise(r => setTimeout(r, 50))         // ...while this probe is still pending
+      return 'in_call'                                  // and the host admitted the bot meanwhile
+    },
+  }, {
+    untracked: (_url, init) => JSON.parse(String(init?.body ?? '{}')).state === 'lobby',
+    setup: api => { api.onEvent = async c => c.event!.state === 'lobby' ? (await admissionProbe, { status: 409, body: { error: 'run_terminal' } }) : { status: 204 } },
+  })
+  const out = await h.until(60)
+  assert.deepEqual(out, { kind: 'rejected' })
+  assert.equal(h.files.length, 0, 'capture never started')
+  assert.equal(h.api.audioPuts.length, 0)
+  assert.deepEqual(h.states(), ['joining', 'lobby'], 'no joined/recording/failed after the rejection')
+  assert.equal(h.closed, 1)
+})
+
+test('/stop arriving while the admission probe is pending: no capture, failed/meeting_ended', async () => {
+  let stop = () => {}
+  const h = await harness({
+    screen: () => 'lobby',
+    probe: async t => { if (t < 2) return 'lobby'; stop(); return 'in_call' },
+  })
+  stop = () => h.run.stop()
+  const out = await h.until(60)
+  assert.deepEqual(out, { kind: 'failed', reason: 'meeting_ended', step: 'meet.lobby.stopped' })
+  assert.equal(h.files.length, 0, 'capture never started')
+  assert.equal(h.api.audioPuts.length, 0)
+})
+
+test('joined answered with 409 run_terminal: capture startup is abandoned, no recording event, audio deleted', async () => {
+  const h = await harness({ screen: () => 'in_call' }, {
+    slowMs: 100,
+    setup: api => { api.onEvent = c => (c.event!.state === 'joined' ? { status: 409, body: { error: 'run_terminal' } } : { status: 204 }) },
+  })
+  const out = await h.until(60)
+  assert.deepEqual(out, { kind: 'rejected' })
+  assert.deepEqual(h.states(), ['joining', 'joined'])
+  assert.equal(h.api.audioPuts.length, 0)
+  for (const f of h.files) assert.equal(existsSync(f), false)
+})
+
+test('/stop during capture startup is a stop (meeting_ended), not bot_crashed', async () => {
+  const h = await harness({ screen: () => 'in_call' }, {
+    slowMs: 100,
+    setup: api => { api.onEvent = c => { if (c.event!.state === 'joined') h.run.stop(); return { status: 204 } } },
+  })
+  const out = await h.until(60)
+  assert.deepEqual(out, { kind: 'failed', reason: 'meeting_ended', step: 'capture.stopped' })
+  assert.equal(h.api.audioPuts.length, 0)
+})

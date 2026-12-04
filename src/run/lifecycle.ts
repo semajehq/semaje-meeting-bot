@@ -138,6 +138,10 @@ export class MeetingRun {
         if (this.navFailure) throw this.navFailure
         if (this.stopRequested) throw new BotFailure('meeting_ended', `${step(this.phase)}.stopped`, 'Stopped by the platform before the bot was admitted.')
         const screen = await this.d.driver.probe(session)
+        // A 409/401 (e.g. a platform-side cancel) can land while the probe is pending: never
+        // act on what the probe saw (above all, never start capturing an admitted call) after that.
+        if (this.rejected) return this.leaveRejected()
+        if (this.stopRequested) throw new BotFailure('meeting_ended', `${step(this.phase)}.stopped`, 'Stopped by the platform before the bot was admitted.')
         const failure = screenFailure(this.req.provider, screen, { phase: this.phase, signedIn: this.d.signedIn })
         if (failure) throw failure
         if (screen === 'lobby' && this.phase === 'prejoin') {
@@ -166,11 +170,17 @@ export class MeetingRun {
     this.log.info('admitted to the call', { step: step('in_call') })
     void this.reporter.send('joined', { step: step('in_call.joined'), detail: 'Admitted to the meeting.' })
     const file = join(this.d.config.recordingsDir, `${this.req.runId}.ogg`)
+    if (this.rejected) return this.leaveRejected()
+    // Capture starts right away (waiting for the joined ack would cut the opening of every call);
+    // a rejection or stop aborts the startup wait at once, and leaveRejected() deletes the file.
     try {
-      this.capture = await this.d.recorder.start(file)
+      this.capture = await this.d.recorder.start(file, this.abort.signal)
     } catch (err) {
+      if (this.rejected) return this.leaveRejected(file)
+      if (this.stopRequested) return this.fail(new BotFailure('meeting_ended', 'capture.stopped', 'Stopped by the platform before recording started; nothing was recorded.'), session, file)
       return this.fail(new BotFailure('bot_crashed', 'capture.start', `Audio capture failed to start: ${(err as Error).message}`.slice(0, 400)), session)
     }
+    if (this.rejected) return this.leaveRejected(file)
     void this.reporter.send('recording', { step: 'capture.started', detail: 'Recording call audio.' })
 
     const endReason = await this.recordUntilDone(session)

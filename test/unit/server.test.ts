@@ -134,3 +134,18 @@ test('a malformed request target cannot crash the server', async t => {
   assert.match(raw, /^HTTP\/1\.1 400/)
   assert.equal((await s.call('GET', '/healthz', undefined, '')).status, 200, 'still alive')
 })
+
+test('a retry of finished dispatch A while dispatch B is running gets the original 202, not 409 busy', async t => {
+  const s = await start(); t.after(s.close)
+  assert.equal((await s.call('POST', '/v1/runs', DISPATCH)).status, 202)
+  s.runs[0].finish({ kind: 'uploaded', jobId: 'j' })
+  await new Promise(r => setTimeout(r, 10))
+  const b = { ...DISPATCH, runId: '11111111-2222-4333-8444-555555555555', dispatchId: '66666666-7777-4888-8999-000000000000' }
+  assert.equal((await s.call('POST', '/v1/runs', b)).status, 202)
+  const retryA = await s.call('POST', '/v1/runs', DISPATCH)
+  assert.equal(retryA.status, 202)
+  assert.deepEqual(await retryA.json(), { runId: DISPATCH.runId, accepted: true })
+  assert.equal(s.runs.length, 2, 'A is not started again, B keeps running')
+  const c = { ...DISPATCH, runId: '22222222-2222-4333-8444-555555555555', dispatchId: '77777777-7777-4888-8999-000000000000' }
+  assert.equal((await s.call('POST', '/v1/runs', c)).status, 409, 'a new dispatch is still busy')
+})
