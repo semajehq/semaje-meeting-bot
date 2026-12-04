@@ -1,131 +1,63 @@
-import dotenv from 'dotenv';
-import { UploaderType } from './types';
-dotenv.config();
+import { join } from 'node:path'
 
-const ENVIRONMENTS = [
-  'production',
-  'staging',
-  'development',
-  'cli',
-  'test',
-] as const;
-
-export type Environment = (typeof ENVIRONMENTS)[number];
-export const NODE_ENV: Environment = ENVIRONMENTS.includes(
-  process.env.NODE_ENV as Environment
-)
-  ? (process.env.NODE_ENV as Environment)
-  : 'staging';
-
-console.log('NODE_ENV', process.env.NODE_ENV);
-
-const requiredSettings = [
-  'GCP_DEFAULT_REGION',
-  'GCP_MISC_BUCKET',
-];
-const missingSettings = requiredSettings.filter((s) => !process.env[s]);
-if (missingSettings.length > 0) {
-  missingSettings.forEach((ms) =>
-    console.error(`ENV settings ${ms} is missing.`)
-  );
+export interface Config {
+  secret: string
+  port: number
+  host: string
+  version: string
+  dataDir: string
+  googleProfileDir: string
+  diagnosticsDir: string
+  recordingsDir: string
+  pulseSource: string
+  silentMicWav: string
+  headless: boolean
+  noSandbox: boolean
+  heartbeatSec: number
+  silenceThresholdDb: number
+  logLevel: string
 }
 
-const constructRedisUri = () => {
-  const host = process.env.REDIS_HOST || 'redis';
-  const port = process.env.REDIS_PORT || 6379;
-  const username = process.env.REDIS_USERNAME;
-  const password = process.env.REDIS_PASSWORD;
+export class ConfigError extends Error {}
 
-  if (username && password) {
-    return `redis://${username}:${password}@${host}:${port}`;
-  } else if (password) {
-    return `redis://:${password}@${host}:${port}`;
-  } else {
-    return `redis://${host}:${port}`;
+const MIN_SECRET = 32
+
+function num(env: NodeJS.ProcessEnv, key: string, fallback: number, min: number, max: number): number {
+  const raw = env[key]
+  if (raw === undefined || raw === '') return fallback
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n < min || n > max) throw new ConfigError(`${key} must be a number between ${min} and ${max}`)
+  return n
+}
+
+function bool(env: NodeJS.ProcessEnv, key: string, fallback: boolean): boolean {
+  const raw = env[key]
+  if (raw === undefined || raw === '') return fallback
+  return ['1', 'true', 'yes'].includes(raw.toLowerCase())
+}
+
+/** Reads the environment. Throws ConfigError (the process refuses to start) on a missing/short secret. */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env, version = '1.0.0'): Config {
+  const secret = env.SEMAJE_MEETING_BOT_SECRET ?? ''
+  if (secret.length < MIN_SECRET) {
+    throw new ConfigError(`SEMAJE_MEETING_BOT_SECRET must be set to at least ${MIN_SECRET} characters (the same value the semaje platform uses).`)
   }
-};
-
-const normalizeFileExtension = (extension?: string) => {
-  if (!extension) return '.webm';
-  return extension.startsWith('.') ? extension : `.${extension}`;
-};
-
-const parseOptionalNumber = (value?: string) => {
-  if (typeof value === 'undefined' || value.trim() === '') return undefined;
-  return Number(value);
-};
-
-export default {
-  port: process.env.PORT || 3000,
-  db: {
-    host: process.env.DB_HOST || 'localhost',
-    user: process,
-  },
-  authBaseUrlV2: process.env.AUTH_BASE_URL_V2 ?? 'http://localhost:8081/v2',
-  // Unset MAX_RECORDING_DURATION_MINUTES to use default upper limit on duration
-  maxRecordingDuration: process.env.MAX_RECORDING_DURATION_MINUTES ?
-    Number(process.env.MAX_RECORDING_DURATION_MINUTES) :
-    180, // There's an upper limit on meeting duration 3 hours
-  chromeExecutablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', // We use Google Chrome with Playwright for recording
-  googleChromeCdpUrl: process.env.GOOGLE_CHROME_CDP_URL,
-  googleChromeUserDataDir: process.env.GOOGLE_CHROME_USER_DATA_DIR,
-  googleChromeStorageStatePath: process.env.GOOGLE_CHROME_STORAGE_STATE_PATH,
-  googleAnonymousJoinRequestAttempts: process.env.GOOGLE_ANONYMOUS_JOIN_REQUEST_ATTEMPTS ?
-    Number(process.env.GOOGLE_ANONYMOUS_JOIN_REQUEST_ATTEMPTS) :
-    10,
-  inactivityLimit: process.env.MEETING_INACTIVITY_MINUTES ? Number(process.env.MEETING_INACTIVITY_MINUTES) : 1,
-  activateInactivityDetectionAfter: process.env.INACTIVITY_DETECTION_START_DELAY_MINUTES ? Number(process.env.INACTIVITY_DETECTION_START_DELAY_MINUTES) :  1,
-  loneParticipantExitDelaySeconds: process.env.LONE_PARTICIPANT_EXIT_DELAY_SECONDS ? Number(process.env.LONE_PARTICIPANT_EXIT_DELAY_SECONDS) : 10,
-  serviceKey: process.env.SCREENAPP_BACKEND_SERVICE_API_KEY,
-  joinWaitTime: process.env.JOIN_WAIT_TIME_MINUTES ? Number(process.env.JOIN_WAIT_TIME_MINUTES) : 10,
-  // Number of retries for transient errors (not applied to WaitingAtLobbyRetryError)
-  retryCount: process.env.RETRY_COUNT ? Number(process.env.RETRY_COUNT) : 2,
-  teamsPrewarmEnabled: process.env.TEAMS_PREWARM_ENABLED === 'true',
-  teamsAudioStabilizationMs: process.env.TEAMS_AUDIO_STABILIZATION_MS ? Number(process.env.TEAMS_AUDIO_STABILIZATION_MS) : 1000,
-  miscStorageBucket: process.env.GCP_MISC_BUCKET,
-  miscStorageFolder: process.env.GCP_MISC_BUCKET_FOLDER ? process.env.GCP_MISC_BUCKET_FOLDER : 'meeting-bot',
-  region: process.env.GCP_DEFAULT_REGION,
-  accessKey: process.env.GCP_ACCESS_KEY_ID ?? '',
-  accessSecret: process.env.GCP_SECRET_ACCESS_KEY ?? '',
-  redisQueueName: process.env.REDIS_QUEUE_NAME ?? 'jobs:meetbot:list',
-  redisProcessingQueueName: process.env.REDIS_PROCESSING_QUEUE_NAME ?? 'jobs:meetbot:processing',
-  redisUri: constructRedisUri(),
-  // Notification: Webhook (disabled by default)
-  notifyWebhookEnabled: process.env.NOTIFY_WEBHOOK_ENABLED === 'true',
-  notifyWebhookUrl: process.env.NOTIFY_WEBHOOK_URL,
-  // Optional secret to sign payloads (HMAC-SHA256). If set, signature will be sent in X-Webhook-Signature header
-  notifyWebhookSecret: process.env.NOTIFY_WEBHOOK_SECRET,
-  // Notification: Redis. Explicitly enabled via NOTIFY_REDIS_ENABLED, and enabled
-  // automatically for Redis-worker mode so completed jobs are written to result list.
-  notifyRedisEnabled: process.env.NOTIFY_REDIS_ENABLED === 'true' || process.env.REDIS_CONSUMER_ENABLED === 'true',
-  // If not provided, uses redisUri with specified database selection
-  notifyRedisUri: process.env.NOTIFY_REDIS_URI, // optional override
-  notifyRedisDb: parseOptionalNumber(process.env.NOTIFY_REDIS_DB),
-  notifyRedisList: process.env.NOTIFY_REDIS_LIST ?? 'jobs:meetbot:recordings',
-  notifyRedisFailureList: process.env.NOTIFY_REDIS_FAILURE_LIST ?? 'jobs:meetbot:failures',
-  uploaderFileExtension: normalizeFileExtension(process.env.UPLOADER_FILE_EXTENSION),
-  isRedisEnabled: process.env.REDIS_CONSUMER_ENABLED === 'true',
-  s3CompatibleStorage: {
-    endpoint: process.env.S3_ENDPOINT,
-    region: process.env.S3_REGION,
-    accessKeyId: process.env.S3_ACCESS_KEY_ID,
-    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
-    bucket: process.env.S3_BUCKET_NAME,
-    forcePathStyle: process.env.S3_USE_MINIO_COMPATIBILITY === 'true',
-  },
-  // Object storage provider selection: 's3' (default) or 'azure'
-  storageProvider: (process.env.STORAGE_PROVIDER === 'azure' ? 'azure' : 's3') as 's3' | 'azure',
-  azureBlobStorage: {
-    // Either provide full connection string OR account + key/SAS OR managed identity
-    connectionString: process.env.AZURE_STORAGE_CONNECTION_STRING,
-    accountName: process.env.AZURE_STORAGE_ACCOUNT,
-    accountKey: process.env.AZURE_STORAGE_ACCOUNT_KEY, // optional when using connection string
-    sasToken: process.env.AZURE_STORAGE_SAS_TOKEN, // starts with ?sv=...
-    useManagedIdentity: process.env.AZURE_USE_MANAGED_IDENTITY === 'true',
-    container: process.env.AZURE_STORAGE_CONTAINER,
-    blobPrefix: process.env.AZURE_BLOB_PREFIX || '',
-    signedUrlTtlSeconds: process.env.AZURE_SIGNED_URL_TTL_SECONDS ? Number(process.env.AZURE_SIGNED_URL_TTL_SECONDS) : 3600,
-    uploadConcurrency: process.env.AZURE_UPLOAD_CONCURRENCY ? Number(process.env.AZURE_UPLOAD_CONCURRENCY) : 4,
-  },
-  uploaderType: process.env.UPLOADER_TYPE ? (process.env.UPLOADER_TYPE as UploaderType) : 's3' as UploaderType,
-};
+  const dataDir = env.SEMAJE_BOT_DATA_DIR || '/data'
+  return {
+    secret,
+    port: num(env, 'PORT', 3000, 1, 65535),
+    host: env.HOST || '0.0.0.0',
+    version,
+    dataDir,
+    googleProfileDir: env.SEMAJE_BOT_GOOGLE_PROFILE_DIR || join(dataDir, 'profiles', 'google'),
+    diagnosticsDir: env.SEMAJE_BOT_DIAGNOSTICS_DIR || join(dataDir, 'diagnostics'),
+    recordingsDir: env.SEMAJE_BOT_RECORDINGS_DIR || join(dataDir, 'recordings'),
+    pulseSource: env.SEMAJE_BOT_PULSE_SOURCE || 'semaje_bot.monitor',
+    silentMicWav: env.SEMAJE_BOT_SILENT_MIC_WAV || '/opt/semaje/silence.wav',
+    headless: bool(env, 'SEMAJE_BOT_HEADLESS', false),
+    noSandbox: bool(env, 'SEMAJE_BOT_NO_SANDBOX', false),
+    heartbeatSec: num(env, 'SEMAJE_BOT_HEARTBEAT_SEC', 30, 5, 55),
+    silenceThresholdDb: num(env, 'SEMAJE_BOT_SILENCE_DB', -60, -120, 0),
+    logLevel: env.LOG_LEVEL || 'info',
+  }
+}

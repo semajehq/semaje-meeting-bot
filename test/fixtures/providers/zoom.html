@@ -1,0 +1,10 @@
+<!doctype html>
+<!-- Mimics the Zoom web client shell: the client runs inside iframe#webclient (zoom-app.html). -->
+<html><head><meta charset="utf-8"><title>Zoom</title></head>
+<body>
+<script>
+const SCENARIO = '__SCENARIO__'
+if (SCENARIO === 'blocked') document.body.innerHTML = '<p>Please complete the CAPTCHA</p><iframe src="https://zoom.us/recaptcha/challenge"></iframe>'
+else document.body.innerHTML = '<iframe id="webclient" src="/__zoom_app?scenario=' + SCENARIO + '" style="width:1000px;height:600px"></iframe>'
+</script>
+</body></html>

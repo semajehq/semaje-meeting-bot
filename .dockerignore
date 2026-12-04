@@ -1,7 +1,11 @@
 node_modules
-dist
-*.log
-.DS_Store
 .git
-.gitignore
-.vscode
+.github
+data
+.eval-results
+test-results
+test
+docs
+*.md
+google-profile
+**/storage-state.json
