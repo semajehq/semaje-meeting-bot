@@ -1,0 +1,71 @@
+name: ci
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: unit (gate)
+        run: npm test
+      - name: install chromium (headless shell only)
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: flow tests (provider fixtures)
+        run: npm run test:flows
+      - name: install pulseaudio + ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils ffmpeg
+      - name: capture integration (PulseAudio -> ffmpeg -> volumedetect)
+        run: npm run test:capture
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: build (amd64, no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: semaje-meeting-bot:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: refuses to start without a secret
+        run: |
+          set +e
+          docker run --rm semaje-meeting-bot:ci; code=$?
+          test "$code" -ne 0 || { echo "container started without SEMAJE_MEETING_BOT_SECRET"; exit 1; }
+      - name: smoke test (healthz, status, PulseAudio sink, non-root)
+        run: |
+          SECRET=$(openssl rand -hex 24)
+          docker run -d --name bot --shm-size=1g -p 3000:3000 -e SEMAJE_MEETING_BOT_SECRET=$SECRET semaje-meeting-bot:ci
+          for i in $(seq 1 30); do curl -fsS localhost:3000/healthz && break; sleep 1; done
+          curl -fsS localhost:3000/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3000/v1/status)" = 401
+          curl -fsS -H "authorization: Bearer $SECRET" localhost:3000/v1/status | tee /tmp/status.json
+          grep -q '"googleSignedIn":false' /tmp/status.json
+          docker exec bot sh -c 'XDG_RUNTIME_DIR=/tmp/runtime-$(id -u) pactl list short sinks' | grep semaje_bot
+          test "$(docker exec bot id -u)" != 0
+          docker exec -e DISPLAY=:99 bot node -e "import('playwright').then(({chromium})=>chromium.launch({headless:false,args:['--no-sandbox']})).then(b=>b.close()).then(()=>console.log('headed chromium on Xvfb ok'))"
+      - name: audio path inside the image (headed Chromium -> semaje_bot -> ffmpeg -> volumedetect)
+        run: docker exec -e DISPLAY=:99 -e XDG_RUNTIME_DIR=/tmp/runtime-1000 bot node --import tsx scripts/selftest-audio.ts
+      - name: container logs
+        if: always()
+        run: docker logs bot || true
