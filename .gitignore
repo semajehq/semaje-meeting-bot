@@ -1,22 +1,9 @@
 node_modules/
+/data/
+/.eval-results/
 /test-results/
 /playwright-report/
-/blob-report/
-/playwright/.cache/
-dist/
-assets/videos
-*.y4m
-*.wav
-__pycache__/
 .env
-.chrome/
-gcp-key
-assets/screenshots
-/data
-debug-videos/
-.env.native
-
-# Local-only docker compose override for signal-handling testing — see compose.override.yml header
-compose.override.yml
-compose.override.yml.bak
-docker-compose.override.yml
+*.ogg
+*.png
+!docs/**/*.png
