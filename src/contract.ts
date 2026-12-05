@@ -1,4 +1,4 @@
-// vendored from semajehq/semaje packages/schemas/src/meeting-bot.ts @ d9c857a — do not edit, change upstream and re-vendor
+// vendored from semajehq/semaje packages/schemas/src/meeting-bot.ts @ 4c46977 — do not edit, change upstream and re-vendor
 // Meeting bot contract v1 (services/meeting-bot/contract.md).
 // The bot repo (semajehq/semaje-meeting-bot) vendors a copy of this file as
 // src/contract.ts; both sides test against services/meeting-bot/contract-fixtures.
