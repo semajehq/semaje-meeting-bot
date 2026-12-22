@@ -19,8 +19,8 @@ One version string, four places, always equal:
 1. Bump `package.json` (and `package-lock.json`: `npm version --no-git-tag-version x.y.z`), add the
    `## [x.y.z]` section to `CHANGELOG.md`, update the README pin. Run `node scripts/release-check.ts`.
 2. Run the gate (`npm run typecheck && npm test`), the flow tests, and the live eval
-   ([evals.md](evals.md)) for any release that touches a
-   provider driver or selectors.
+   ([evals.md](evals.md), all scenarios) and the [live checklist](live-checklist.md) for any
+   release that touches a provider driver or selectors.
 3. Merge to `main`, then tag `main`: `git tag vx.y.z && git push origin vx.y.z`.
 4. In the semaje repo, set the default of `SEMAJE_MEETING_BOT_VERSION` in `docker-compose.yml` and
    `.env.example` to `x.y.z`.

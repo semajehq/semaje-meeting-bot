@@ -37,7 +37,9 @@ scenario wants. Zoom is reported but not gated (experimental). The command exits
 fail, and writes `.eval-results/live-<scenario>-<timestamp>.json` and `.md`. The pure rules live in
 `eval/report.ts` and are covered by `test/unit/eval-report.test.ts`.
 
-A release that touches a driver or `selectors.ts` runs all four scenarios on Meet and Teams.
+A release that touches a driver or `selectors.ts` runs all four scenarios on Meet and Teams, as
+part of the [live checklist](live-checklist.md), which also covers the end-to-end path through the
+real semaje platform.
 
 ## How to run it
 

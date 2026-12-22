@@ -16,7 +16,8 @@
     "test:capture": "node --import tsx --test --test-concurrency=1 \"test/capture/*.test.ts\"",
     "selftest:audio": "tsx scripts/selftest-audio.ts",
     "eval:live": "tsx eval/live.ts",
-    "login:google": "tsx scripts/login-google.ts"
+    "login:google": "tsx scripts/login-google.ts",
+    "preflight": "tsx scripts/preflight.ts"
   },
   "dependencies": {
     "playwright": "1.65.1",

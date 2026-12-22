@@ -170,6 +170,7 @@ npm run test:flows                        # Playwright against local provider fi
 SEMAJE_TEST_CHROMIUM_CHANNEL=chromium npm run test:flows   # same, on the full Chromium (no headless shell installed)
 npm run test:capture                      # Linux + PulseAudio + ffmpeg only (skipped on macOS)
 npm run eval:live                         # real meetings, manual: see docs/evals.md
+npm run preflight                         # read-only checks against a running bot (docs/live-checklist.md)
 npm run selftest:audio                    # Chromium -> PulseAudio -> ffmpeg (see below for Docker)
 ```
 
