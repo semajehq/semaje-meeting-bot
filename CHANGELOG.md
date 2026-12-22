@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-22
+
 ### Added
 - Live eval scenarios (`EVAL_SCENARIO=record|host_ends|alone|stop`): each passes only when the recording ended the way the scenario expects. Pure rules in `eval/report.ts`.
 - `npm run preflight`: read-only checks against a running bot before a live measurement.

@@ -41,7 +41,7 @@ The semaje compose file has the bot under the `meeting-bot` profile:
 ```yaml
 services:
   meeting-bot:
-    image: ghcr.io/semajehq/semaje-meeting-bot:${SEMAJE_MEETING_BOT_VERSION:-1.0.0}
+    image: ghcr.io/semajehq/semaje-meeting-bot:${SEMAJE_MEETING_BOT_VERSION:-1.0.1}
     profiles: [meeting-bot]
     environment:
       SEMAJE_MEETING_BOT_SECRET: ${SEMAJE_MEETING_BOT_SECRET}   # same value the api/worker use

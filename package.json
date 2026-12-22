@@ -1,6 +1,6 @@
 {
   "name": "semaje-meeting-bot",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "semaje meeting bot: joins Google Meet, Microsoft Teams and Zoom (experimental) as a visible, named participant, records call audio and hands it to the semaje platform.",
   "license": "MIT",
   "private": true,
