@@ -5,6 +5,7 @@ import { runFlow } from '../helpers/flow.ts'
 test('teams guest: continue on browser, name, devices off, join, lobby, admitted, alone text -> upload', async () => {
   const r = await runFlow('teams', 'admit')
   assert.equal(r.outcome.kind, 'uploaded')
+  assert.equal(r.outcome.kind === 'uploaded' && r.outcome.endReason, 'alone')
   assert.deepEqual(r.states, ['joining', 'lobby', 'joined', 'recording'])
   assert.ok(r.reports.includes('launcher'))
   assert.ok(r.reports.includes('name=semaje notetaker'), String(r.reports))
@@ -16,7 +17,9 @@ test('teams guest: continue on browser, name, devices off, join, lobby, admitted
 })
 
 test('teams: meeting ends while recording -> upload', async () => {
-  assert.equal((await runFlow('teams', 'end')).outcome.kind, 'uploaded')
+  const ended = (await runFlow('teams', 'end')).outcome
+  assert.equal(ended.kind, 'uploaded')
+  assert.equal(ended.kind === 'uploaded' && ended.endReason, 'ended', 'the ended screen is detected, not the alone timer')
 })
 
 for (const [scenario, reason] of [['denied', 'denied_entry'], ['blocked', 'provider_blocked'], ['signin', 'requires_sign_in'], ['invalid', 'invalid_url']]) {

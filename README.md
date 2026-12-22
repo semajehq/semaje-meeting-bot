@@ -41,7 +41,7 @@ The semaje compose file has the bot under the `meeting-bot` profile:
 ```yaml
 services:
   meeting-bot:
-    image: ghcr.io/semajehq/semaje-meeting-bot:${SEMAJE_MEETING_BOT_VERSION:-latest}
+    image: ghcr.io/semajehq/semaje-meeting-bot:${SEMAJE_MEETING_BOT_VERSION:-1.0.0}
     profiles: [meeting-bot]
     environment:
       SEMAJE_MEETING_BOT_SECRET: ${SEMAJE_MEETING_BOT_SECRET}   # same value the api/worker use
@@ -58,8 +58,19 @@ On the api and worker set `SEMAJE_MEETING_BOT_URL=http://meeting-bot:3000` and t
 
 ```sh
 docker compose --profile meeting-bot up -d
-docker compose --profile meeting-bot up -d --scale meeting-bot=3   # one meeting per container
 ```
+
+Pin a released version (`SEMAJE_MEETING_BOT_VERSION`, see [docs/releasing.md](docs/releasing.md)),
+not `latest`: a provider UI fix ships as a new version and you want to choose when it lands.
+
+**One bot container per deployment in v1.** A container records one meeting at a time, and the
+platform sends `POST /v1/runs/:runId/stop` to `SEMAJE_MEETING_BOT_URL`, not to the container that
+owns the run. With `--scale meeting-bot=N` Docker's DNS spreads those calls across replicas, so a
+stop can land on the wrong one and get `404`. Scaling needs stop routing on the platform side first.
+
+**Keep `stop_grace_period: 2m` (or longer).** On `SIGTERM` the bot leaves the call and uploads what
+it recorded before it exits. Docker's default grace is 10 s, which kills the upload of any call
+longer than a few minutes; the recording then stays in `/data/recordings/` but never reaches semaje.
 
 For local development of the bot itself, semaje's `compose.dev.yml` builds from `../semaje-meeting-bot`.
 
@@ -156,8 +167,10 @@ npm run typecheck
 npm test                                  # gate: unit tests, fake clock + fake platform API (~5 s)
 npx playwright install --only-shell chromium
 npm run test:flows                        # Playwright against local provider fixture pages (~1 min)
+SEMAJE_TEST_CHROMIUM_CHANNEL=chromium npm run test:flows   # same, on the full Chromium (no headless shell installed)
 npm run test:capture                      # Linux + PulseAudio + ffmpeg only (skipped on macOS)
 npm run eval:live                         # real meetings, manual: see docs/evals.md
+npm run preflight                         # read-only checks against a running bot (docs/live-checklist.md)
 npm run selftest:audio                    # Chromium -> PulseAudio -> ffmpeg (see below for Docker)
 ```
 

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { chromium, type Browser, type BrowserContext, type Page, type Route } from 'playwright'
+import { chromium, type Browser, type BrowserContext, type LaunchOptions, type Page, type Route } from 'playwright'
 import type { BotProvider } from '../contract.ts'
 import type { Logger } from '../lib/log.ts'
 import { googleSignedIn, saveStorageState, storageStatePath } from './google-profile.ts'
@@ -32,6 +32,12 @@ export interface OpenBrowserOptions {
   onNavBlocked: NavBlocked
   log: Logger
   testHostOverride?: TestHostOverride
+  /**
+   * Playwright channel. Unset (the image and CI) uses the default build: the full Chromium when
+   * headed, the headless shell when headless. "chromium" runs the full Chromium in its new headless
+   * mode, for dev machines that have the full build but not the headless shell.
+   */
+  chromiumChannel?: string
 }
 
 /**
@@ -55,12 +61,17 @@ export function chromiumArgs(o: Pick<OpenBrowserOptions, 'noSandbox' | 'silentMi
   return args
 }
 
-export async function openBrowser(o: OpenBrowserOptions): Promise<BrowserHandle> {
-  const browser: Browser = await chromium.launch({
+export function launchOptions(o: Pick<OpenBrowserOptions, 'headless' | 'noSandbox' | 'silentMicWav' | 'chromiumChannel'>): LaunchOptions {
+  return {
     headless: o.headless,
     args: chromiumArgs(o),
     ignoreDefaultArgs: ['--mute-audio'],
-  })
+    ...(o.chromiumChannel ? { channel: o.chromiumChannel } : {}),
+  }
+}
+
+export async function openBrowser(o: OpenBrowserOptions): Promise<BrowserHandle> {
+  const browser: Browser = await chromium.launch(launchOptions(o))
   try {
     const statePath = storageStatePath(o.googleProfileDir)
     const useGoogleState = o.provider === 'meet' && googleSignedIn(o.googleProfileDir)

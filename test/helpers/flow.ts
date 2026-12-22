@@ -34,6 +34,9 @@ export function fixtureHosts(scenario: string, reports: string[]): TestHostOverr
   }
 }
 
+/** Dev machines with the full Chromium but no headless shell: SEMAJE_TEST_CHROMIUM_CHANNEL=chromium. */
+export const TEST_CHROMIUM_CHANNEL = process.env.SEMAJE_TEST_CHROMIUM_CHANNEL || undefined
+
 export const JOIN_URLS: Record<BotProvider, string> = {
   meet: 'https://meet.google.com/abc-defg-hij',
   teams: 'https://teams.microsoft.com/meet/2345678901?p=abcDEF',
@@ -68,7 +71,7 @@ export async function runFlow(provider: BotProvider, scenario: string, o: { sign
   }, {
     clock: realClock, log, fetch: api.fetch, botInstanceId: 'bot-flow', recorder, driver: DRIVERS[provider], signedIn: o.signedIn ?? false,
     openBrowser: b => openBrowser({
-      ...b, headless: true, noSandbox: false, googleProfileDir: join(dir, 'google'), log,
+      ...b, headless: true, noSandbox: false, googleProfileDir: join(dir, 'google'), log, chromiumChannel: TEST_CHROMIUM_CHANNEL,
       onNavBlocked: (url, kind) => { blocked.push(url); b.onNavBlocked(url, kind) },
       testHostOverride: fixtureHosts(scenario, reports),
     }),

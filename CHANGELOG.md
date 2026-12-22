@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Live eval scenarios (`EVAL_SCENARIO=record|host_ends|alone|stop`): each passes only when the recording ended the way the scenario expects. Pure rules in `eval/report.ts`.
+- `npm run preflight`: read-only checks against a running bot before a live measurement.
+- `docs/live-checklist.md`: the first live measurement, end to end through the semaje platform, with pass rules and a results table.
+- `docs/releasing.md` and `scripts/release-check.ts`: package.json, CHANGELOG, README pin and release tag must agree; the release workflow refuses a mismatched tag before pushing an image.
+- `SEMAJE_TEST_CHROMIUM_CHANNEL=chromium` runs the flow tests on the full Chromium when the headless shell is not installed.
+
+### Changed
+- An uploaded run's outcome and its `upload.accepted` log line carry `endReason` (`stopped`, `ended`, `alone`, `max_duration`, `call_lost`, `capture_stopped`).
+- README pins `SEMAJE_MEETING_BOT_VERSION` to a release instead of `latest`, drops the `--scale` example (stop requests are not routed to the owning replica yet) and explains `stop_grace_period`.
+
 ## [1.0.0] - 2026-12-04
 
 First semaje release. Forked from [screenappai/meeting-bot](https://github.com/screenappai/meeting-bot) (MIT) with history.

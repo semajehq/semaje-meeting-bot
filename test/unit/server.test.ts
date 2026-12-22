@@ -57,7 +57,7 @@ test('POST /v1/runs: 202, idempotent on dispatchId, 409 busy for another dispatc
   const st = BotStatus.parse(await (await s.call('GET', '/v1/status')).json())
   assert.deepEqual(st, { contractVersion: 1, busy: true, activeRunId: DISPATCH.runId, googleSignedIn: true, version: '1.0.0' })
 
-  s.runs[0].finish({ kind: 'uploaded', jobId: 'j' })
+  s.runs[0].finish({ kind: 'uploaded', jobId: 'j', endReason: 'ended' })
   await new Promise(r => setTimeout(r, 10))
   assert.equal((await s.call('POST', '/v1/runs', DISPATCH)).status, 202, 'replayed dispatch after completion is acknowledged')
   assert.equal(s.runs.length, 1, '...but not run again')
@@ -138,7 +138,7 @@ test('a malformed request target cannot crash the server', async t => {
 test('a retry of finished dispatch A while dispatch B is running gets the original 202, not 409 busy', async t => {
   const s = await start(); t.after(s.close)
   assert.equal((await s.call('POST', '/v1/runs', DISPATCH)).status, 202)
-  s.runs[0].finish({ kind: 'uploaded', jobId: 'j' })
+  s.runs[0].finish({ kind: 'uploaded', jobId: 'j', endReason: 'ended' })
   await new Promise(r => setTimeout(r, 10))
   const b = { ...DISPATCH, runId: '11111111-2222-4333-8444-555555555555', dispatchId: '66666666-7777-4888-8999-000000000000' }
   assert.equal((await s.call('POST', '/v1/runs', b)).status, 202)

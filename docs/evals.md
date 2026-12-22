@@ -12,11 +12,34 @@ release and whenever a provider changes its UI. It is manual and needs people in
 | s to join | seconds from opening the page to `joined` (includes the time you take to admit it) |
 | recording | ffmpeg capture started (`recording` event) |
 | audio non-silent | the uploaded Ogg has `max_volume` >= -60 dB |
+| ended by | why the recording ended (`max_duration`, `ended`, `alone`, `stopped`, `call_lost`, `capture_stopped`) next to what the scenario wants |
 | failure | the `BotFailureReason`, if any, with the detail text |
 
-**Pass threshold:** Meet and Teams both reach `recording` with non-silent audio. Zoom is reported
-but not gated (experimental). The command exits 0 on pass, 1 on fail, and writes
-`.eval-results/live-<timestamp>.json` and `.md`.
+## Scenarios (`EVAL_SCENARIO`)
+
+Each scenario checks one way a real call ends. The gate tests prove these against fixture pages;
+only a live run proves the provider's real "meeting ended" screen and participant count still match
+`selectors.ts`.
+
+| scenario | what you do after admitting the bot | passes when the recording ended by |
+|---|---|---|
+| `record` (default) | play audio for the whole `EVAL_RECORD_SEC` window | `max_duration` (the bot left by itself) |
+| `host_ends` | play audio for 30 s or more, then end the meeting for everyone | `ended` (the ended screen was detected) |
+| `alone` | play audio for 30 s or more, then every other participant leaves without ending the meeting | `alone` (after `EVAL_ALONE_SEC`, default 30) |
+| `stop` | play audio; the eval calls stop `EVAL_RECORD_SEC` after recording starts, as the platform's Stop button does | `stopped` |
+
+`host_ends`, `alone` and `stop` allow `EVAL_RECORD_SEC + 600` s before the max-duration cap, so a
+slow host action still counts. `call_lost` in any scenario means the bot lost the call page without
+recognising why: look at the logs and the provider's current UI.
+
+**Pass threshold:** Meet and Teams both record non-silent audio, upload it, and end the way the
+scenario wants. Zoom is reported but not gated (experimental). The command exits 0 on pass, 1 on
+fail, and writes `.eval-results/live-<scenario>-<timestamp>.json` and `.md`. The pure rules live in
+`eval/report.ts` and are covered by `test/unit/eval-report.test.ts`.
+
+A release that touches a driver or `selectors.ts` runs all four scenarios on Meet and Teams, as
+part of the [live checklist](live-checklist.md), which also covers the end-to-end path through the
+real semaje platform.
 
 ## How to run it
 
@@ -29,6 +52,7 @@ but not gated (experimental). The command exits 0 on pass, 1 on fail, and writes
 
    ```sh
    docker compose run --rm --no-deps --entrypoint /app/scripts/isolated.sh \
+     -e EVAL_SCENARIO=record \
      -e MEET_TEST_URL='https://meet.google.com/abc-defg-hij' \
      -e TEAMS_TEST_URL='https://teams.microsoft.com/meet/123456789012?p=...' \
      -e ZOOM_TEST_URL='https://us02web.zoom.us/j/81234567890?pwd=...' \
@@ -40,12 +64,13 @@ but not gated (experimental). The command exits 0 on pass, 1 on fail, and writes
 
    Unset variables skip that provider. Providers run one after another.
 4. For each provider: admit **"semaje notetaker (eval)"** from the lobby, then play audio into the
-   call (talk, or play music from the host device) for the whole recording window
-   (`EVAL_RECORD_SEC`, default 60 s). The bot leaves by itself after the window.
+   call (talk, or play music from the host device) and do what the scenario table says. The eval
+   prints the instruction for the scenario when it starts each provider.
 5. Read the table printed at the end, or `/data/eval-results/live-*.md` in the volume
    (`.eval-results/` when run outside Docker). Received audio is deleted after analysis.
 
-Options: `EVAL_RECORD_SEC` (>= 60), `EVAL_LOBBY_SEC` (how long to wait for admission, default 300).
+Options: `EVAL_SCENARIO` (default `record`), `EVAL_RECORD_SEC` (>= 60, default 60), `EVAL_ALONE_SEC`
+(10-3600, default 30), `EVAL_LOBBY_SEC` (how long to wait for admission, 30-3600, default 300).
 
 ## When it fails
 

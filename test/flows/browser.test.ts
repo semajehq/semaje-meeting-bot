@@ -9,7 +9,7 @@ import { MEET } from '../../src/providers/meet/selectors.ts'
 import type { ProviderSpec } from '../../src/providers/spec.ts'
 import { TEAMS } from '../../src/providers/teams/selectors.ts'
 import { ZOOM } from '../../src/providers/zoom/selectors.ts'
-import { fixtureHosts } from '../helpers/flow.ts'
+import { fixtureHosts, TEST_CHROMIUM_CHANNEL } from '../helpers/flow.ts'
 
 function allSelectors(spec: ProviderSpec): string[] {
   return [
@@ -22,7 +22,7 @@ function allSelectors(spec: ProviderSpec): string[] {
 }
 
 test('every selector in every providers/<p>/selectors.ts is valid CSS in Chromium, and every pattern compiles', async () => {
-  const b = await openBrowser({ provider: 'meet', headless: true, noSandbox: false, googleProfileDir: '/nonexistent', onNavBlocked: () => {}, log: silentLogger, testHostOverride: fixtureHosts('admit', []) })
+  const b = await openBrowser({ provider: 'meet', headless: true, noSandbox: false, chromiumChannel: TEST_CHROMIUM_CHANNEL, googleProfileDir: '/nonexistent', onNavBlocked: () => {}, log: silentLogger, testHostOverride: fixtureHosts('admit', []) })
   try {
     await b.page.goto('https://meet.google.com/abc-defg-hij')
     for (const [name, spec] of Object.entries({ MEET, TEAMS, ZOOM })) {
@@ -36,7 +36,7 @@ test('every selector in every providers/<p>/selectors.ts is valid CSS in Chromiu
 })
 
 test('no detection evasion: navigator.webdriver stays true and no stealth flags are passed', async () => {
-  const b = await openBrowser({ provider: 'teams', headless: true, noSandbox: false, googleProfileDir: '/nonexistent', onNavBlocked: () => {}, log: silentLogger, testHostOverride: fixtureHosts('admit', []) })
+  const b = await openBrowser({ provider: 'teams', headless: true, noSandbox: false, chromiumChannel: TEST_CHROMIUM_CHANNEL, googleProfileDir: '/nonexistent', onNavBlocked: () => {}, log: silentLogger, testHostOverride: fixtureHosts('admit', []) })
   try {
     await b.page.goto('https://teams.microsoft.com/meet/2345678901')
     assert.equal(await b.page.evaluate('navigator.webdriver'), true)
