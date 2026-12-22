@@ -20,6 +20,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - name: version consistency (package.json, CHANGELOG, README pin)
+        run: node scripts/release-check.ts
       - name: unit (gate)
         run: npm test
       - name: install chromium (headless shell only)
