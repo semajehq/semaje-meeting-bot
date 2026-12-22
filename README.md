@@ -167,6 +167,7 @@ npm run typecheck
 npm test                                  # gate: unit tests, fake clock + fake platform API (~5 s)
 npx playwright install --only-shell chromium
 npm run test:flows                        # Playwright against local provider fixture pages (~1 min)
+SEMAJE_TEST_CHROMIUM_CHANNEL=chromium npm run test:flows   # same, on the full Chromium (no headless shell installed)
 npm run test:capture                      # Linux + PulseAudio + ffmpeg only (skipped on macOS)
 npm run eval:live                         # real meetings, manual: see docs/evals.md
 npm run selftest:audio                    # Chromium -> PulseAudio -> ffmpeg (see below for Docker)
