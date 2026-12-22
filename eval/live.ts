@@ -9,10 +9,12 @@
 //   -e MEET_TEST_URL=... meeting-bot npm run eval:live
 //
 // The operator starts each test meeting, admits "semaje notetaker (eval)" and plays audio
-// (speech or music) into the call. Each provider records EVAL_RECORD_SEC (default 60) seconds.
-// A local fake semaje API receives the events and the audio. Results: $SEMAJE_EVAL_RESULTS_DIR
-// (default .eval-results; /data/eval-results in the image)/live-<ts>.{json,md}.
-// Pass: Meet and Teams reach recording with non-silent audio. Zoom is reported, not gated.
+// (speech or music) into the call. EVAL_SCENARIO picks how the recording should end (record,
+// host_ends, alone, stop; see eval/report.ts and docs/evals.md). A local fake semaje API receives
+// the events and the audio. Results: $SEMAJE_EVAL_RESULTS_DIR (default .eval-results;
+// /data/eval-results in the image)/live-<scenario>-<ts>.{json,md}.
+// Pass: Meet and Teams record non-silent audio, upload it, and end the way the scenario expects.
+// Zoom is reported, not gated.
 import { randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -22,6 +24,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { BotDispatchRequest, BotRunEvent, type BotProvider } from '../src/contract.ts'
+import { ENV, evalTimers, GATED, judge, parseScenario, renderMarkdown, SCENARIOS, skippedResult, thresholdText, verdict, type ProviderResult } from './report.ts'
 import { analyzeVolume, ffmpegRecorder } from '../src/audio/capture.ts'
 import { isSilent } from '../src/audio/silence.ts'
 import { googleSignedIn } from '../src/browser/google-profile.ts'
@@ -32,48 +35,31 @@ import { createLogger } from '../src/lib/log.ts'
 import { DRIVERS } from '../src/providers/index.ts'
 import { MeetingRun } from '../src/run/lifecycle.ts'
 
-interface ProviderResult {
-  provider: BotProvider
-  url: string | null
-  ran: boolean
-  reachedJoined: boolean
-  secondsToJoin: number | null
-  reachedRecording: boolean
-  audioNonSilent: boolean | null
-  maxVolumeDb: number | null
-  audioSeconds: number | null
-  outcome: string
-  failureReason: string | null
-  failureDetail: string | null
-  gated: boolean
-  pass: boolean | null
-}
-
-const GATED: Record<BotProvider, boolean> = { meet: true, teams: true, zoom: false }
-const ENV: Record<BotProvider, string> = { meet: 'MEET_TEST_URL', teams: 'TEAMS_TEST_URL', zoom: 'ZOOM_TEST_URL' }
-
+const scenario = parseScenario(process.env.EVAL_SCENARIO)
+const spec = SCENARIOS[scenario]
 const config = loadConfig({ SEMAJE_MEETING_BOT_SECRET: 'eval-'.padEnd(40, 'x'), ...process.env })
 const log = createLogger({ service: 'eval-live' }, { level: 'info' })
-const recordSec = Math.max(60, Number(process.env.EVAL_RECORD_SEC ?? 60))
-const lobbySec = Math.max(30, Number(process.env.EVAL_LOBBY_SEC ?? 300))
+const { recordSec, aloneSec, lobbySec } = evalTimers(process.env)
 
 async function runOne(provider: BotProvider, url: string): Promise<ProviderResult> {
-  const base: ProviderResult = {
-    provider, url: url.split('?')[0], ran: true, reachedJoined: false, secondsToJoin: null, reachedRecording: false,
-    audioNonSilent: null, maxVolumeDb: null, audioSeconds: null, outcome: 'not_started', failureReason: null, failureDetail: null,
-    gated: GATED[provider], pass: null,
-  }
   const work = await mkdtemp(join(tmpdir(), `semaje-eval-${provider}-`))
   const events: BotRunEvent[] = []
   let audio: { maxVolumeDb: number | null, durationSec: number | null } | null = null
   const runId = randomUUID()
+  let run: MeetingRun | null = null
+  let stopTimer: NodeJS.Timeout | null = null
   const server = createServer(async (req, res) => {
     if (req.method === 'POST' && req.url?.endsWith('/events')) {
       let body = ''
       for await (const c of req) body += c
-      const e = BotRunEvent.safeParse(JSON.parse(body))
+      let json: unknown
+      try { json = JSON.parse(body) } catch { res.writeHead(400).end(); return }
+      const e = BotRunEvent.safeParse(json)
       if (!e.success) { res.writeHead(400).end(); return }
       events.push(e.data)
+      if (spec.evalStops && e.data.state === 'recording' && e.data.step !== 'heartbeat' && !stopTimer) {
+        stopTimer = setTimeout(() => { log.info('eval: sending stop, as the platform would', { provider }); run?.stop() }, recordSec * 1000)
+      }
       log.info('event', { provider, seq: e.data.seq, state: e.data.state, step: e.data.step, reason: e.data.reason, detail: e.data.detail })
       res.writeHead(204).end()
       return
@@ -94,10 +80,10 @@ async function runOne(provider: BotProvider, url: string): Promise<ProviderResul
   const req = BotDispatchRequest.parse({
     contractVersion: 1, runId, dispatchId: randomUUID(), provider, joinUrl: url, botName: 'semaje notetaker (eval)',
     callbackBaseUrl: `http://127.0.0.1:${port}`, runToken: `mbt_eval_${randomUUID()}`,
-    lobbyTimeoutSec: lobbySec, maxDurationSec: recordSec, aloneTimeoutSec: 120,
+    lobbyTimeoutSec: lobbySec, ...spec.timers({ recordSec, aloneSec }),
   })
   const started = Date.now()
-  const run = new MeetingRun(req, {
+  run = new MeetingRun(req, {
     clock: realClock, log, botInstanceId: `bot-eval-${randomUUID()}`,
     recorder: ffmpegRecorder({ source: config.pulseSource, clock: realClock, log }),
     driver: DRIVERS[provider],
@@ -109,14 +95,15 @@ async function runOne(provider: BotProvider, url: string): Promise<ProviderResul
     },
   })
   const outcome = await run.done.finally(async () => {
+    if (stopTimer) clearTimeout(stopTimer)
     server.close()
     await rm(work, { recursive: true, force: true }) // received meeting audio is not kept
   })
   const joined = events.find(e => e.state === 'joined')
   const failed = events.find(e => e.state === 'failed')
   const a = audio as { maxVolumeDb: number | null, durationSec: number | null } | null
-  const result: ProviderResult = {
-    ...base,
+  const result: Omit<ProviderResult, 'pass'> = {
+    provider, url: url.split('?')[0], ran: true, gated: GATED[provider], expectedEnd: spec.expectedEnd,
     reachedJoined: Boolean(joined),
     secondsToJoin: joined ? Math.round((Date.parse(joined.at) - started) / 100) / 10 : null,
     reachedRecording: events.some(e => e.state === 'recording'),
@@ -124,40 +111,29 @@ async function runOne(provider: BotProvider, url: string): Promise<ProviderResul
     maxVolumeDb: a?.maxVolumeDb ?? null,
     audioSeconds: a?.durationSec ?? null,
     outcome: outcome.kind,
+    endReason: outcome.kind === 'uploaded' ? outcome.endReason : null,
     failureReason: failed?.reason ?? null,
     failureDetail: failed?.detail ?? null,
   }
-  result.pass = result.reachedRecording && result.audioNonSilent === true
-  return result
+  return { ...result, pass: judge(result) }
 }
 
 const results: ProviderResult[] = []
+log.info(`live eval scenario "${scenario}": after admitting the bot, ${spec.operator}`, { scenario, recordSec, aloneSec, lobbySec })
 for (const provider of ['meet', 'teams', 'zoom'] as const) {
   const url = process.env[ENV[provider]]
-  if (!url) {
-    results.push({ provider, url: null, ran: false, reachedJoined: false, secondsToJoin: null, reachedRecording: false, audioNonSilent: null, maxVolumeDb: null, audioSeconds: null, outcome: 'skipped', failureReason: null, failureDetail: `${ENV[provider]} not set`, gated: GATED[provider], pass: null })
-    continue
-  }
-  log.info(`starting ${provider}: admit "semaje notetaker (eval)" and play audio into the call`, { provider })
+  if (!url) { results.push(skippedResult(provider, scenario)); continue }
+  log.info(`starting ${provider}: admit "semaje notetaker (eval)", then ${spec.operator}`, { provider, scenario })
   results.push(await runOne(provider, url))
 }
 
-const gatedResults = results.filter(r => r.gated)
-const pass = gatedResults.every(r => r.ran && r.pass === true)
+const pass = verdict(results)
 const stamp = new Date().toISOString().replace(/[:.]/g, '-')
 const resultsDir = process.env.SEMAJE_EVAL_RESULTS_DIR || '.eval-results'
 await mkdir(resultsDir, { recursive: true })
-const report = { kind: 'semaje-meeting-bot-live-eval', at: new Date().toISOString(), threshold: 'meet and teams reach recording with non-silent audio; zoom reported only', pass, results }
-await writeFile(join(resultsDir, `live-${stamp}.json`), JSON.stringify(report, null, 2))
-const row = (r: ProviderResult) => `| ${r.provider}${r.gated ? '' : ' (not gated)'} | ${r.ran ? 'yes' : 'skipped'} | ${r.reachedJoined ? 'yes' : 'no'} | ${r.secondsToJoin ?? '-'} | ${r.reachedRecording ? 'yes' : 'no'} | ${r.audioNonSilent === null ? '-' : r.audioNonSilent ? `yes (${r.maxVolumeDb} dB)` : 'no'} | ${r.failureReason ?? '-'} | ${r.pass === null ? '-' : r.pass ? 'PASS' : 'FAIL'} |`
-const md = [
-  `# semaje meeting bot live eval, ${report.at}`, '',
-  `Verdict: **${pass ? 'PASS' : 'FAIL'}** (${report.threshold})`, '',
-  '| provider | ran | joined | s to join | recording | audio non-silent | failure | result |',
-  '|---|---|---|---|---|---|---|---|',
-  ...results.map(row), '',
-  ...results.filter(r => r.failureDetail).map(r => `- ${r.provider}: ${r.failureDetail}`),
-].join('\n')
-await writeFile(join(resultsDir, `live-${stamp}.md`), md + '\n')
+const report = { kind: 'semaje-meeting-bot-live-eval', at: new Date().toISOString(), scenario, threshold: thresholdText(scenario), recordSec, aloneSec, lobbySec, pass, results }
+await writeFile(join(resultsDir, `live-${scenario}-${stamp}.json`), JSON.stringify(report, null, 2))
+const md = renderMarkdown(report)
+await writeFile(join(resultsDir, `live-${scenario}-${stamp}.md`), md + '\n')
 console.log('\n' + md)
 process.exit(pass ? 0 : 1)
