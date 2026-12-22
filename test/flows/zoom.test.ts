@@ -5,6 +5,7 @@ import { runFlow } from '../helpers/flow.ts'
 test('zoom (experimental): web client in iframe#webclient, name, mute, stop video, join, waiting room, admitted -> upload', async () => {
   const r = await runFlow('zoom', 'admit')
   assert.equal(r.outcome.kind, 'uploaded')
+  assert.equal(r.outcome.kind === 'uploaded' && r.outcome.endReason, 'alone')
   assert.deepEqual(r.states, ['joining', 'lobby', 'joined', 'recording'])
   assert.ok(r.reports.includes('name=semaje notetaker'), String(r.reports))
   assert.ok(r.reports.includes('mic-off') && r.reports.includes('cam-off'))
@@ -14,7 +15,9 @@ test('zoom (experimental): web client in iframe#webclient, name, mute, stop vide
 })
 
 test('zoom: ended by host -> upload', async () => {
-  assert.equal((await runFlow('zoom', 'end')).outcome.kind, 'uploaded')
+  const ended = (await runFlow('zoom', 'end')).outcome
+  assert.equal(ended.kind, 'uploaded')
+  assert.equal(ended.kind === 'uploaded' && ended.endReason, 'ended', 'the ended screen is detected, not the alone timer')
 })
 
 for (const [scenario, reason] of [['denied', 'denied_entry'], ['blocked', 'provider_blocked'], ['passcode', 'invalid_url']]) {

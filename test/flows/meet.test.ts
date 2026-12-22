@@ -5,6 +5,7 @@ import { runFlow } from '../helpers/flow.ts'
 test('meet guest: name, mic+camera off, ask to join, lobby, admitted, records, alone -> upload', async () => {
   const r = await runFlow('meet', 'admit')
   assert.deepEqual(r.outcome.kind, 'uploaded')
+  assert.equal(r.outcome.kind === 'uploaded' && r.outcome.endReason, 'alone')
   assert.deepEqual(r.states, ['joining', 'lobby', 'joined', 'recording'])
   assert.ok(r.reports.includes('name=semaje notetaker'), `botName used verbatim: ${r.reports}`)
   assert.ok(r.reports.includes('mic-off') && r.reports.includes('cam-off'))
@@ -17,6 +18,7 @@ test('meet guest: name, mic+camera off, ask to join, lobby, admitted, records, a
 test('meet: meeting ends while recording -> upload', async () => {
   const r = await runFlow('meet', 'end')
   assert.equal(r.outcome.kind, 'uploaded')
+  assert.equal(r.outcome.kind === 'uploaded' && r.outcome.endReason, 'ended', 'the ended screen is detected, not the alone timer')
 })
 
 test('meet: removed during the call ends it -> upload', async () => {

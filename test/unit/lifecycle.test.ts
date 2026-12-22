@@ -10,7 +10,7 @@ const lobbyThenCall = (admitAt: number) => (t: number): Screen => (t < admitAt ?
 test('happy path: joining (204 before any page) -> lobby -> joined -> recording -> upload; alone timeout ends it', async () => {
   const h = await harness({ screen: lobbyThenCall(10), participants: t => ({ count: t < 300 ? 3 : 1, aloneText: false }) })
   const out = await h.until(1000)
-  assert.deepEqual(out, { kind: 'uploaded', jobId: '0e7a1c2b-3d4e-4f50-8a6b-7c8d9e0f1a2b' })
+  assert.deepEqual(out, { kind: 'uploaded', jobId: '0e7a1c2b-3d4e-4f50-8a6b-7c8d9e0f1a2b', endReason: 'alone' })
   assert.deepEqual(h.states(), ['joining', 'lobby', 'joined', 'recording'])
   assert.deepEqual(h.eventsBeforeOpen, [1], 'exactly the joining event was acknowledged before the browser opened')
   const seqs = h.api.events.map(e => e.seq)
@@ -105,6 +105,7 @@ test('meeting ended while recording: leave and upload what was recorded', async 
   const h = await harness({ screen: t => (t < 30 ? 'in_call' : 'ended') })
   const out = await h.until(200)
   assert.equal(out?.kind, 'uploaded')
+  assert.equal(out?.kind === 'uploaded' && out.endReason, 'ended')
   assert.deepEqual(h.states(), ['joining', 'joined', 'recording'])
 })
 
@@ -112,6 +113,7 @@ test('provider alone text ends the recording after aloneTimeoutSec', async () =>
   const h = await harness({ screen: () => 'in_call', participants: () => ({ aloneText: true }) }, { dispatch: { aloneTimeoutSec: 30 } })
   const out = await h.until(200)
   assert.equal(out?.kind, 'uploaded')
+  assert.equal(out?.kind === 'uploaded' && out.endReason, 'alone')
   const put = h.api.audioPuts[0].at - h.api.calls[0].at
   assert.ok(put >= 30_000 && put < 40_000, `${put}`)
 })
@@ -120,6 +122,7 @@ test('maxDurationSec caps the recording', async () => {
   const h = await harness({ screen: () => 'in_call' }, { dispatch: { maxDurationSec: 120 } })
   const out = await h.until(400)
   assert.equal(out?.kind, 'uploaded')
+  assert.equal(out?.kind === 'uploaded' && out.endReason, 'max_duration')
   const put = h.api.audioPuts[0].at - h.api.calls[0].at
   assert.ok(put >= 120_000 && put < 130_000, `${put}`)
 })
@@ -156,6 +159,7 @@ test('stop during recording uploads what was recorded', async () => {
   h.run.stop()
   const out = await h.until(100)
   assert.equal(out?.kind, 'uploaded')
+  assert.equal(out?.kind === 'uploaded' && out.endReason, 'stopped')
 })
 
 test('stop while in the lobby fails the run (meeting_ended) without upload', async () => {
@@ -207,7 +211,9 @@ test('a committed navigation off the provider hosts during the call ends it and 
   const h = await harness({ screen: () => 'in_call' })
   await h.until(30)
   h.navBlocked('https://evil.example.com/', 'escaped')
-  assert.equal((await h.until(60))?.kind, 'uploaded')
+  const out = await h.until(60)
+  assert.equal(out?.kind, 'uploaded')
+  assert.equal(out?.kind === 'uploaded' && out.endReason, 'call_lost')
 })
 
 test('the audio PUT waits until joined/recording were delivered', async () => {
@@ -223,6 +229,7 @@ test('an unexpected throw still closes the browser and stops capture before the 
   const h = await harness({ screen: () => 'in_call', participants: () => { throw new Error('page crashed') } })
   const out = await h.until(200)
   assert.equal(out?.kind, 'uploaded', 'participant probe errors count as lost polls, then upload')
+  assert.equal(out?.kind === 'uploaded' && out.endReason, 'call_lost')
   assert.equal(h.closed, 1)
 })
 

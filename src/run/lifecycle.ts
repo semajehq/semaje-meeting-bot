@@ -38,12 +38,13 @@ export interface RunDeps {
 }
 
 export type RunOutcome =
-  | { kind: 'uploaded', jobId: string }
+  | { kind: 'uploaded', jobId: string, endReason: EndReason }
   | { kind: 'failed', reason: string, step: string }
   | { kind: 'rejected' }            // platform said run_terminal / superseded / 401: nothing uploaded
   | { kind: 'not_started', detail: string }
 
-type EndReason = 'stopped' | 'ended' | 'alone' | 'max_duration' | 'call_lost' | 'capture_stopped'
+/** Why recording ended. Logged and returned with the upload; the live eval gates on it. */
+export type EndReason = 'stopped' | 'ended' | 'alone' | 'max_duration' | 'call_lost' | 'capture_stopped'
 
 /**
  * One meeting run, per contract.md "Events":
@@ -223,8 +224,8 @@ export class MeetingRun {
     if (up.kind === 'accepted') {
       this.reporter.close()
       await rm(file, { force: true })
-      this.log.info('audio uploaded', { step: 'upload.accepted', jobId: up.jobId, attempts: up.attempts, durationSec })
-      return { kind: 'uploaded', jobId: up.jobId }
+      this.log.info('audio uploaded', { step: 'upload.accepted', jobId: up.jobId, attempts: up.attempts, durationSec, endReason })
+      return { kind: 'uploaded', jobId: up.jobId, endReason }
     }
     if (up.kind === 'rejected') {
       this.rejected = true
